@@ -37,8 +37,8 @@ export function TabBar({ active, onPress }: Props) {
             accessibilityRole="button"
             accessibilityLabel={tab.label}
           >
-            <Icon name={tab.icon} color={isAdd ? colors.primary : color} size={isAdd ? 25 : 21} />
-            <Text style={[styles.label, { color: isAdd ? colors.primary : color }]}>{tab.label}</Text>
+            <Icon name={tab.icon} color={color} size={isAdd ? 24 : 21} />
+            <Text style={[styles.label, { color }]}>{tab.label}</Text>
           </Pressable>
         );
       })}
