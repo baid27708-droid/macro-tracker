@@ -25,6 +25,12 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "77beb471-9624-4e7f-ba5f-dac23c60539a"
+      }
+    },
+    "owner": "baidaos-team"
   }
 }
