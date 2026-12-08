@@ -11,22 +11,34 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card } from '../components/Card';
+import { Segmented } from '../components/Segmented';
 import { fmtInt, fmtNum, kcalOf } from '../nutrition';
 import { colors, radius } from '../theme';
-import type { Entry, Goals, MacroKey } from '../types';
+import { PLANS } from '../types';
+import type { DayTypes, Entry, MacroKey, Macros, PlanKey, Plans, Settings } from '../types';
 
 interface Props {
-  goals: Goals;
+  settings: Settings;
   entries: Entry[];
-  onSaveGoals: (goals: Goals) => void;
+  dayTypes: DayTypes;
+  onSave: (settings: Settings) => void;
   onClearAll: () => void;
 }
 
-const MG: { key: MacroKey; label: string; color: string }[] = [
+type DraftPlan = Record<MacroKey, string>;
+type Draft = Record<PlanKey, DraftPlan>;
+
+const MACRO_FIELDS: { key: MacroKey; label: string; color: string }[] = [
   { key: 'carbs', label: '碳水化合物', color: colors.carbs },
   { key: 'protein', label: '蛋白质', color: colors.protein },
   { key: 'fat', label: '脂肪', color: colors.fat },
 ];
+
+const toDraft = (macros: Macros): DraftPlan => ({
+  carbs: fmtNum(macros.carbs),
+  protein: fmtNum(macros.protein),
+  fat: fmtNum(macros.fat),
+});
 
 function parseGoal(text: string, fallback: number): number {
   const v = Number(text.replace(',', '.').trim());
@@ -34,38 +46,52 @@ function parseGoal(text: string, fallback: number): number {
   return Math.min(v, 5000);
 }
 
-export function SettingsScreen({ goals, entries, onSaveGoals, onClearAll }: Props) {
+export function SettingsScreen({ settings, entries, dayTypes, onSave, onClearAll }: Props) {
   const insets = useSafeAreaInsets();
-  const [values, setValues] = useState<Record<MacroKey, string>>({
-    carbs: fmtNum(goals.carbs),
-    protein: fmtNum(goals.protein),
-    fat: fmtNum(goals.fat),
+  const [draft, setDraft] = useState<Draft>({
+    cut: toDraft(settings.plans.cut),
+    bulk: toDraft(settings.plans.bulk),
   });
+  const [defaultPlan, setDefaultPlan] = useState<PlanKey>(settings.defaultPlan);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    setValues({
-      carbs: fmtNum(goals.carbs),
-      protein: fmtNum(goals.protein),
-      fat: fmtNum(goals.fat),
+    setDraft({
+      cut: toDraft(settings.plans.cut),
+      bulk: toDraft(settings.plans.bulk),
     });
-  }, [goals]);
+    setDefaultPlan(settings.defaultPlan);
+  }, [settings]);
 
-  const draft: Goals = {
-    carbs: parseGoal(values.carbs, goals.carbs),
-    protein: parseGoal(values.protein, goals.protein),
-    fat: parseGoal(values.fat, goals.fat),
+  const parsed: Plans = {
+    cut: {
+      carbs: parseGoal(draft.cut.carbs, settings.plans.cut.carbs),
+      protein: parseGoal(draft.cut.protein, settings.plans.cut.protein),
+      fat: parseGoal(draft.cut.fat, settings.plans.cut.fat),
+    },
+    bulk: {
+      carbs: parseGoal(draft.bulk.carbs, settings.plans.bulk.carbs),
+      protein: parseGoal(draft.bulk.protein, settings.plans.bulk.protein),
+      fat: parseGoal(draft.bulk.fat, settings.plans.bulk.fat),
+    },
   };
-  const canSave =
-    draft.carbs !== goals.carbs || draft.protein !== goals.protein || draft.fat !== goals.fat;
 
-  const handleChange = (key: MacroKey, text: string) => {
-    setValues((prev) => ({ ...prev, [key]: text }));
+  const dirty =
+    defaultPlan !== settings.defaultPlan ||
+    parsed.cut.carbs !== settings.plans.cut.carbs ||
+    parsed.cut.protein !== settings.plans.cut.protein ||
+    parsed.cut.fat !== settings.plans.cut.fat ||
+    parsed.bulk.carbs !== settings.plans.bulk.carbs ||
+    parsed.bulk.protein !== settings.plans.bulk.protein ||
+    parsed.bulk.fat !== settings.plans.bulk.fat;
+
+  const handleChange = (plan: PlanKey, macro: MacroKey, text: string) => {
+    setDraft((prev) => ({ ...prev, [plan]: { ...prev[plan], [macro]: text } }));
     setSaved(false);
   };
 
   const handleSave = () => {
-    onSaveGoals(draft);
+    onSave({ plans: parsed, defaultPlan });
     setSaved(true);
   };
 
@@ -73,9 +99,10 @@ export function SettingsScreen({ goals, entries, onSaveGoals, onClearAll }: Prop
     const payload = JSON.stringify(
       {
         app: 'macro-tracker',
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
-        goals,
+        settings,
+        dayTypes,
         entries,
       },
       null,
@@ -91,7 +118,7 @@ export function SettingsScreen({ goals, entries, onSaveGoals, onClearAll }: Prop
   const confirmClear = () => {
     Alert.alert(
       '清空所有数据',
-      `会删除全部 ${entries.length} 条记录和你设置的目标，且无法恢复。`,
+      `会删除全部 ${entries.length} 条记录、两套目标和每天的日型设置，且无法恢复。`,
       [
         { text: '取消', style: 'cancel' },
         { text: '确定清空', style: 'destructive', onPress: onClearAll },
@@ -109,40 +136,69 @@ export function SettingsScreen({ goals, entries, onSaveGoals, onClearAll }: Prop
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Card>
           <Text style={styles.cardTitle}>每日目标</Text>
-          <Text style={styles.cardHint}>单位：克 / 天。按自己的情况改，改了立刻生效。</Text>
+          <Text style={styles.cardHint}>
+            减脂日和增肌日分开设。当天用哪一套，在「今日」页顶部切换；热量目标自动折算。
+          </Text>
 
-          {MG.map((item) => (
-            <View key={item.key} style={styles.goalRow}>
-              <View style={styles.goalLabelWrap}>
-                <View style={[styles.dot, { backgroundColor: item.color }]} />
-                <Text style={styles.goalLabel}>{item.label}</Text>
-              </View>
-              <View style={styles.goalInputWrap}>
-                <TextInput
-                  value={values[item.key]}
-                  onChangeText={(text) => handleChange(item.key, text)}
-                  keyboardType="decimal-pad"
-                  style={styles.goalInput}
-                  maxLength={6}
-                  selectTextOnFocus
-                />
-                <Text style={styles.unit}>g</Text>
-              </View>
-            </View>
-          ))}
+          {PLANS.map((plan, index) => {
+            const values = draft[plan.key];
+            const macros = parsed[plan.key];
+            const isCut = plan.key === 'cut';
+            return (
+              <View key={plan.key} style={[styles.planBlock, index > 0 && styles.planDivider]}>
+                <View style={styles.planHeader}>
+                  <View style={[styles.planChip, isCut ? styles.planChipCut : styles.planChipBulk]}>
+                    <Text
+                      style={[styles.planChipText, { color: isCut ? colors.primary : colors.protein }]}
+                    >
+                      {plan.label}
+                    </Text>
+                  </View>
+                  <Text style={styles.planKcal}>{fmtInt(kcalOf(macros))} 千卡/天</Text>
+                </View>
 
-          <View style={styles.kcalBox}>
-            <Text style={styles.kcalLabel}>热量目标（自动折算）</Text>
-            <Text style={styles.kcalValue}>{fmtInt(kcalOf(draft))} 千卡 / 天</Text>
+                {MACRO_FIELDS.map((field) => (
+                  <View key={field.key} style={styles.goalRow}>
+                    <View style={styles.goalLabelWrap}>
+                      <View style={[styles.dot, { backgroundColor: field.color }]} />
+                      <Text style={styles.goalLabel}>{field.label}</Text>
+                    </View>
+                    <View style={styles.goalInputWrap}>
+                      <TextInput
+                        value={values[field.key]}
+                        onChangeText={(text) => handleChange(plan.key, field.key, text)}
+                        keyboardType="decimal-pad"
+                        style={styles.goalInput}
+                        maxLength={6}
+                        selectTextOnFocus
+                      />
+                      <Text style={styles.unit}>g</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            );
+          })}
+
+          <View style={styles.defaultBlock}>
+            <Text style={styles.defaultLabel}>新的一天默认用</Text>
+            <Segmented
+              options={PLANS.map((plan) => ({ value: plan.key, label: plan.label }))}
+              value={defaultPlan}
+              onChange={(next) => {
+                setDefaultPlan(next);
+                setSaved(false);
+              }}
+            />
           </View>
 
           <Pressable
             onPress={handleSave}
-            disabled={!canSave}
-            style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
+            disabled={!dirty}
+            style={[styles.saveBtn, !dirty && styles.saveBtnDisabled]}
           >
-            <Text style={[styles.saveText, !canSave && styles.saveTextDisabled]}>
-              {saved ? '已保存 ✓' : canSave ? '保存目标' : '目标未修改'}
+            <Text style={[styles.saveText, !dirty && styles.saveTextDisabled]}>
+              {dirty ? '保存目标' : saved ? '已保存 ✓' : '目标未修改'}
             </Text>
           </Pressable>
         </Card>
@@ -152,6 +208,10 @@ export function SettingsScreen({ goals, entries, onSaveGoals, onClearAll }: Prop
           <View style={styles.dataRow}>
             <Text style={styles.dataLabel}>已保存记录</Text>
             <Text style={styles.dataValue}>{entries.length} 条</Text>
+          </View>
+          <View style={styles.dataRow}>
+            <Text style={styles.dataLabel}>指定过日型的日子</Text>
+            <Text style={styles.dataValue}>{Object.keys(dayTypes).length} 天</Text>
           </View>
           <View style={styles.dataRow}>
             <Text style={styles.dataLabel}>存储方式</Text>
@@ -169,7 +229,7 @@ export function SettingsScreen({ goals, entries, onSaveGoals, onClearAll }: Prop
         <Card>
           <Text style={styles.cardTitle}>关于</Text>
           <Text style={styles.aboutText}>
-            三大营养素记录 v1.0.0{'\n'}
+            三大营养素记录 v1.1.0{'\n'}
             数据只保存在这台手机上，不会上传。卸载 App 会一起删除，重要数据请记得导出备份。
           </Text>
         </Card>
@@ -212,11 +272,44 @@ const styles = StyleSheet.create({
     color: colors.faint,
     marginTop: 4,
   },
+  planBlock: {
+    marginTop: 14,
+  },
+  planDivider: {
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  planHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  planChip: {
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  planChipCut: {
+    backgroundColor: colors.primarySoft,
+  },
+  planChipBulk: {
+    backgroundColor: colors.successSoft,
+  },
+  planChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  planKcal: {
+    fontSize: 12,
+    color: colors.sub,
+    fontWeight: '600',
+  },
   goalRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 14,
+    marginTop: 12,
   },
   goalLabelWrap: {
     flexDirection: 'row',
@@ -256,24 +349,17 @@ const styles = StyleSheet.create({
     color: colors.faint,
     marginLeft: 2,
   },
-  kcalBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+  defaultBlock: {
     marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
-  kcalLabel: {
-    fontSize: 11,
+  defaultLabel: {
+    fontSize: 12,
     color: colors.sub,
-  },
-  kcalValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.primary,
+    fontWeight: '600',
+    marginBottom: 8,
   },
   saveBtn: {
     height: 46,
@@ -281,7 +367,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 14,
+    marginTop: 16,
   },
   saveBtnDisabled: {
     backgroundColor: colors.track,

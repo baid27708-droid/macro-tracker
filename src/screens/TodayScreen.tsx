@@ -3,25 +3,39 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card } from '../components/Card';
 import { MacroBar } from '../components/MacroBar';
+import { Segmented } from '../components/Segmented';
 import { addDays, formatMonthDay, relativeLabel, todayKey, weekdayCn } from '../date';
 import { calorieGoal, fmtInt, fmtNum, kcalOf, MACRO_LIST, sumMacros } from '../nutrition';
 import { colors, radius } from '../theme';
-import { MEALS } from '../types';
-import type { Entry, Goals, MealKey } from '../types';
+import { MEALS, PLANS } from '../types';
+import type { Entry, MealKey, PlanKey, Plans } from '../types';
 
 interface Props {
   date: string;
   onChangeDate: (date: string) => void;
   entries: Entry[];
-  goals: Goals;
+  plans: Plans;
+  /** 这一天用哪套目标 */
+  planKey: PlanKey;
+  onChangePlan: (plan: PlanKey) => void;
   onAdd: (meal: MealKey) => void;
   onEdit: (entry: Entry) => void;
 }
 
-export function TodayScreen({ date, onChangeDate, entries, goals, onAdd, onEdit }: Props) {
+export function TodayScreen({
+  date,
+  onChangeDate,
+  entries,
+  plans,
+  planKey,
+  onChangePlan,
+  onAdd,
+  onEdit,
+}: Props) {
   const insets = useSafeAreaInsets();
   const isToday = date === todayKey();
   const rel = relativeLabel(date);
+  const goals = plans[planKey];
 
   const dayEntries = useMemo(() => entries.filter((e) => e.date === date), [entries, date]);
   const totals = useMemo(() => sumMacros(dayEntries), [dayEntries]);
@@ -49,6 +63,14 @@ export function TodayScreen({ date, onChangeDate, entries, goals, onAdd, onEdit 
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.planSwitcher}>
+          <Segmented
+            options={PLANS.map((plan) => ({ value: plan.key, label: plan.label }))}
+            value={planKey}
+            onChange={onChangePlan}
+          />
+        </View>
+
         <Card>
           <View style={styles.calorieRow}>
             <View>
@@ -186,6 +208,9 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingBottom: 24,
+  },
+  planSwitcher: {
+    marginBottom: 12,
   },
   calorieRow: {
     flexDirection: 'row',

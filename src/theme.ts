@@ -11,6 +11,7 @@ export const colors = {
   track: '#EEF1F5',
   primary: '#2563EB',
   primarySoft: '#EAF1FE',
+  successSoft: '#E7F7F0',
   carbs: '#3B82F6',
   protein: '#10B981',
   fat: '#F5A524',

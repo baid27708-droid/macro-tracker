@@ -10,10 +10,18 @@ import { defaultMealForNow, todayKey } from './src/date';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { StatsScreen } from './src/screens/StatsScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
-import { clearAll, loadEntries, loadGoals, saveEntries, saveGoals } from './src/storage';
+import {
+  clearAll,
+  loadDayTypes,
+  loadEntries,
+  loadSettings,
+  saveDayTypes,
+  saveEntries,
+  saveSettings,
+} from './src/storage';
 import { colors } from './src/theme';
-import { DEFAULT_GOALS } from './src/types';
-import type { Entry, Goals, MealKey } from './src/types';
+import { DEFAULT_SETTINGS } from './src/types';
+import type { DayTypes, Entry, MealKey, PlanKey, Settings } from './src/types';
 
 interface EditorState {
   visible: boolean;
@@ -24,10 +32,19 @@ interface EditorState {
 
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+const initialSettings = (): Settings => ({
+  plans: {
+    cut: { ...DEFAULT_SETTINGS.plans.cut },
+    bulk: { ...DEFAULT_SETTINGS.plans.bulk },
+  },
+  defaultPlan: DEFAULT_SETTINGS.defaultPlan,
+});
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [goals, setGoals] = useState<Goals>(DEFAULT_GOALS);
+  const [settings, setSettings] = useState<Settings>(initialSettings);
+  const [dayTypes, setDayTypes] = useState<DayTypes>({});
   const [tab, setTab] = useState<TabKey>('today');
   const [date, setDate] = useState<string>(todayKey());
   const [editor, setEditor] = useState<EditorState>({
@@ -41,10 +58,15 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [loadedEntries, loadedGoals] = await Promise.all([loadEntries(), loadGoals()]);
+      const [loadedEntries, loadedSettings, loadedDayTypes] = await Promise.all([
+        loadEntries(),
+        loadSettings(),
+        loadDayTypes(),
+      ]);
       if (cancelled) return;
       setEntries(loadedEntries);
-      setGoals(loadedGoals);
+      setSettings(loadedSettings);
+      setDayTypes(loadedDayTypes);
       setReady(true);
     })();
     return () => {
@@ -58,12 +80,19 @@ export default function App() {
   }, [entries, ready]);
 
   useEffect(() => {
-    if (ready) void saveGoals(goals);
-  }, [goals, ready]);
+    if (ready) void saveSettings(settings);
+  }, [settings, ready]);
 
-  const openAdd = useCallback((meal: MealKey) => {
-    setEditor({ visible: true, editing: null, date, meal });
-  }, [date]);
+  useEffect(() => {
+    if (ready) void saveDayTypes(dayTypes);
+  }, [dayTypes, ready]);
+
+  const openAdd = useCallback(
+    (meal: MealKey) => {
+      setEditor({ visible: true, editing: null, date, meal });
+    },
+    [date],
+  );
 
   const openEdit = useCallback((entry: Entry) => {
     setEditor({ visible: true, editing: entry, date: entry.date, meal: entry.meal });
@@ -88,9 +117,14 @@ export default function App() {
     (data: DraftData, editing: Entry | null) => {
       const targetDate = editing ? editing.date : editor.date;
       if (editing) {
-        setEntries((prev) => prev.map((item) => (item.id === editing.id ? { ...item, ...data } : item)));
+        setEntries((prev) =>
+          prev.map((item) => (item.id === editing.id ? { ...item, ...data } : item)),
+        );
       } else {
-        setEntries((prev) => [...prev, { ...data, id: newId(), date: targetDate, createdAt: Date.now() }]);
+        setEntries((prev) => [
+          ...prev,
+          { ...data, id: newId(), date: targetDate, createdAt: Date.now() },
+        ]);
       }
       setEditor((prev) => ({ ...prev, visible: false, editing: null }));
       setDate(targetDate);
@@ -104,10 +138,23 @@ export default function App() {
     setEditor((prev) => ({ ...prev, visible: false, editing: null }));
   }, []);
 
+  /** 切换某一天的日型 */
+  const changePlan = useCallback(
+    (plan: PlanKey) => {
+      setDayTypes((prev) => ({ ...prev, [date]: plan }));
+    },
+    [date],
+  );
+
+  const handleSaveSettings = useCallback((next: Settings) => {
+    setSettings(next);
+  }, []);
+
   const handleClearAll = useCallback(async () => {
     await clearAll();
     setEntries([]);
-    setGoals({ ...DEFAULT_GOALS });
+    setSettings(initialSettings());
+    setDayTypes({});
     setEditor((prev) => ({ ...prev, visible: false, editing: null }));
     setDate(todayKey());
     setTab('today');
@@ -124,6 +171,8 @@ export default function App() {
     );
   }
 
+  const planKey: PlanKey = dayTypes[date] ?? settings.defaultPlan;
+
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
@@ -134,17 +183,27 @@ export default function App() {
               date={date}
               onChangeDate={setDate}
               entries={entries}
-              goals={goals}
+              plans={settings.plans}
+              planKey={planKey}
+              onChangePlan={changePlan}
               onAdd={openAdd}
               onEdit={openEdit}
             />
           ) : null}
-          {tab === 'stats' ? <StatsScreen entries={entries} goals={goals} /> : null}
+          {tab === 'stats' ? (
+            <StatsScreen
+              entries={entries}
+              plans={settings.plans}
+              dayTypes={dayTypes}
+              defaultPlan={settings.defaultPlan}
+            />
+          ) : null}
           {tab === 'settings' ? (
             <SettingsScreen
-              goals={goals}
+              settings={settings}
               entries={entries}
-              onSaveGoals={setGoals}
+              dayTypes={dayTypes}
+              onSave={handleSaveSettings}
               onClearAll={handleClearAll}
             />
           ) : null}

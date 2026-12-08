@@ -2,6 +2,9 @@ export type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
 export type MacroKey = 'carbs' | 'protein' | 'fat';
 
+/** 日型：减脂日 / 增肌日 */
+export type PlanKey = 'cut' | 'bulk';
+
 /** 三大营养素，单位：克 */
 export interface Macros {
   carbs: number;
@@ -19,8 +22,20 @@ export interface Entry extends Macros {
   createdAt: number;
 }
 
-/** 每日目标，单位：克 */
-export interface Goals extends Macros {}
+/** 两套每日目标（克 / 天） */
+export interface Plans {
+  cut: Macros;
+  bulk: Macros;
+}
+
+export interface Settings {
+  plans: Plans;
+  /** 没单独指定日型的日子用哪一套 */
+  defaultPlan: PlanKey;
+}
+
+/** 日期 -> 当天使用的日型 */
+export type DayTypes = Record<string, PlanKey>;
 
 export interface MealMeta {
   key: MealKey;
@@ -34,9 +49,22 @@ export const MEALS: MealMeta[] = [
   { key: 'snack', label: '加餐' },
 ];
 
+export interface PlanMeta {
+  key: PlanKey;
+  label: string;
+  short: string;
+}
+
+export const PLANS: PlanMeta[] = [
+  { key: 'cut', label: '减脂日', short: '减脂' },
+  { key: 'bulk', label: '增肌日', short: '增肌' },
+];
+
 /** 默认目标（克 / 天），可在设置里改 */
-export const DEFAULT_GOALS: Goals = {
-  carbs: 250,
-  protein: 120,
-  fat: 60,
+export const DEFAULT_SETTINGS: Settings = {
+  plans: {
+    cut: { carbs: 150, protein: 140, fat: 45 },
+    bulk: { carbs: 300, protein: 150, fat: 60 },
+  },
+  defaultPlan: 'cut',
 };

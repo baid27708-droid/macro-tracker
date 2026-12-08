@@ -1,7 +1,7 @@
 # 三大营养素记录（macro-tracker）
 
 一个只在手机上记录「今天吃了多少碳水 / 蛋白质 / 脂肪」的 App。
-纯本地存储、不需要账号、离线可用，中文界面，简洁浅色。
+**减脂日和增肌日分开设目标**，每天可切换；纯本地存储、不需要账号、离线可用，中文界面，简洁浅色。
 
 技术栈：Expo (React Native) + TypeScript。
 本机没有 Android SDK，所以安装包走 EAS 云构建（见下文）。
@@ -10,16 +10,17 @@
 
 | 页面 | 内容 |
 | --- | --- |
-| 今日 | 日期切换（可翻看前几天）、已摄入热量、碳水/蛋白/脂肪三条进度（已吃 / 目标 / 还能吃）、按早餐/午餐/晚餐/加餐分组的记录列表 |
+| 今日 | 顶部分段切换**减脂日 / 增肌日**；日期可翻看；已摄入热量；碳水/蛋白/脂肪三条进度（已吃 / 当天目标 / 还能吃）；按早餐/午餐/晚餐/加餐分组的记录列表 |
 | 记录（底部中间的 ＋） | 添加一条：食物名 + 餐次 + 三大营养素克数，实时显示折算热量 |
-| 统计 | 近 7 / 30 天柱状图（可切碳水/蛋白/脂肪、含目标虚线）、平均值、达标天数 |
-| 设置 | 每日三大营养素目标、热量目标自动折算、导出 JSON 备份、清空数据 |
+| 统计 | 近 7 / 30 天柱状图（切碳水/蛋白/脂肪），每根柱子上有**当天目标**刻度线，日期下方标「减 / 增」；「达标」按每天所选日型分别判断 |
+| 设置 | 分别编辑减脂日、增肌日两套每日目标；「新的一天默认用」哪套；导出 JSON 备份；清空数据 |
 
 其它细节：
 
-- 热量不需要手填，按 `碳水×4 + 蛋白质×4 + 脂肪×9` 自动算。
+- 热量不需要手填，按 `碳水×4 + 蛋白质×4 + 脂肪×9` 自动算，两套目标的热量目标自动折算。
+- 每天用哪套目标会单独记住（今天选增肌日，明天默认回减脂日，互不影响）；改「新的一天默认用」即可调整默认。
 - 点击任意一条记录可编辑 / 删除（删除按钮在弹窗右上角）。
-- 每条记录的「＋」可以只给某一餐添加。
+- 每条记录所在餐次右侧的「＋」可以只给那一餐添加。
 - 数据存在手机本地（AsyncStorage），卸载 App 会一并删除，重要数据记得导出备份。
 
 ## 在手机上预览（不打包）
@@ -67,16 +68,16 @@ npx expo start --web
 
 ```
 macro-tracker/
-├── App.tsx                    # 根组件：数据加载、Tab 切换、增删改
+├── App.tsx                    # 根组件：数据加载、Tab 切换、增删改、日型切换
 ├── index.ts                   # 入口
 ├── app.json                   # App 名称、包名 com.macrotracker.app
 ├── eas.json                   # 云构建配置（apk / aab）
 ├── src/
-│   ├── types.ts               # Entry / Goals / MEALS / 默认目标
+│   ├── types.ts               # Entry / Plans / Settings / PLANS / 默认目标
 │   ├── theme.ts               # 配色、圆角、阴影
 │   ├── date.ts                # 本地时区的日期工具（YYYY-MM-DD）
 │   ├── nutrition.ts           # 热量换算、汇总、格式化
-│   ├── storage.ts             # AsyncStorage 读写 + 坏数据清洗
+│   ├── storage.ts             # AsyncStorage 读写 + 坏数据清洗 + 旧数据迁移
 │   ├── components/
 │   │   ├── Card.tsx           # 白卡片
 │   │   ├── MacroBar.tsx       # 营养素进度条
@@ -85,15 +86,15 @@ macro-tracker/
 │   │   ├── TabBar.tsx         # 底部导航
 │   │   └── Icon.tsx           # 纯 View 画的图标（不依赖图标库）
 │   └── screens/
-│       ├── TodayScreen.tsx    # 今日
-│       ├── StatsScreen.tsx    # 统计
-│       └── SettingsScreen.tsx # 设置
+│       ├── TodayScreen.tsx    # 今日（含日型切换）
+│       ├── StatsScreen.tsx    # 统计（按日型达标）
+│       └── SettingsScreen.tsx # 设置（两套目标）
 └── screenshots/               # 界面截图
 ```
 
 ## 数据格式
 
-本地 AsyncStorage 两个键：
+本地 AsyncStorage 三个键：
 
 - `macro.entries.v1`：记录数组
 
@@ -104,13 +105,32 @@ macro-tracker/
 
   餐次取值：`breakfast` / `lunch` / `dinner` / `snack`。
 
-- `macro.goals.v1`：每日目标 `{ "carbs": 250, "protein": 120, "fat": 60 }`
+- `macro.settings.v2`：两套目标 + 默认日型
+
+  ```json
+  {
+    "plans": {
+      "cut":  { "carbs": 150, "protein": 140, "fat": 45 },
+      "bulk": { "carbs": 300, "protein": 150, "fat": 60 }
+    },
+    "defaultPlan": "cut"
+  }
+  ```
+
+- `macro.daytypes.v1`：哪天用了哪套目标，没记录的日期回落到 `defaultPlan`
+
+  ```json
+  { "2026-12-08": "bulk" }
+  ```
+
+> 旧版本（只有一套 `macro.goals.v1`）第一次启动会自动迁移：旧目标当减脂日，增肌日按热量上调估算，之后可在设置里改。
 
 设置页的「导出备份」会把这些内容拼成 JSON 通过系统分享发出（可存到文件、发微信等）。
 
 ## 想改哪里
 
-- **默认目标**：`src/types.ts` 里的 `DEFAULT_GOALS`
+- **两套目标的默认值**：`src/types.ts` 里的 `DEFAULT_SETTINGS`
+- **日型名称 / 数量**（比如想加「休息日」）：`src/types.ts` 的 `PlanKey`、`PLANS`、`Plans`，以及 `storage.ts` 里的解析
 - **配色 / 深浅**：`src/theme.ts`
 - **热量公式**：`src/nutrition.ts` 的 `kcalOf`
-- **达标判定规则**：`src/screens/StatsScreen.tsx` 里 `summary` 的过滤条件（目前是「当天该营养素总量 ≥ 目标值」）
+- **达标判定规则**：`src/screens/StatsScreen.tsx` 里的 `summary`（目前是「当天该营养素总量 ≥ 当天日型的目标值」）

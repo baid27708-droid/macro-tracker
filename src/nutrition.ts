@@ -1,5 +1,5 @@
 import { colors } from './theme';
-import type { Entry, Goals, MacroKey, Macros } from './types';
+import type { Entry, MacroKey, Macros } from './types';
 
 export interface MacroMeta {
   key: MacroKey;
@@ -59,7 +59,7 @@ export function fmtInt(n: number): string {
 }
 
 /** 热量目标 = 三大营养素目标折算 */
-export function calorieGoal(goals: Goals): number {
+export function calorieGoal(goals: Macros): number {
   return kcalOf(goals);
 }
 
