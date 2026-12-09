@@ -6,6 +6,20 @@
 技术栈：Expo (React Native) + TypeScript。
 本机没有 Android SDK，所以安装包走 EAS 云构建（见下文）。
 
+## 截图
+
+| 今日（增肌日） | 添加记录 |
+| --- | --- |
+| ![今日][s1] | ![添加记录][s2] |
+| **统计（按日型达标）** | **设置（两套目标）** |
+| ![统计][s3] | ![设置][s4] |
+
+[s1]: screenshots/01-today.png
+[s2]: screenshots/02-editor.png
+[s3]: screenshots/03-stats.png
+[s4]: screenshots/04-settings.png
+
+
 ## 功能
 
 | 页面 | 内容 |
@@ -22,6 +36,16 @@
 - 点击任意一条记录可编辑 / 删除（删除按钮在弹窗右上角）。
 - 每条记录所在餐次右侧的「＋」可以只给那一餐添加。
 - 数据存在手机本地（AsyncStorage），卸载 App 会一并删除，重要数据记得导出备份。
+
+## 直接安装（Android）
+
+已经构建好的安装包在 [Releases](https://github.com/baid27708-droid/macro-tracker/releases/latest) 里：
+
+1. 手机浏览器打开 Releases 页面，下载 `.apk` 文件（约 65MB）
+2. 安装时允许「安装未知来源应用」
+3. 打开即用，不需要 Expo Go、不需要电脑
+
+> 每个 apk 对应一个源码版本；自己改代码后重新构建见下面的「打包成能装的 apk」。
 
 ## 在手机上预览（不打包）
 
